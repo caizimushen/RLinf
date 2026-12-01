@@ -15,6 +15,7 @@
 """Write RPent episode tasks from native states, seed tables, or task catalogs."""
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -267,6 +268,61 @@ def write_maniskill_tasks(args: argparse.Namespace) -> None:
     write_task_pool(args.output_dir, args.split, rows, manifest)
 
 
+def write_robouniverse_tasks(args: argparse.Namespace) -> None:
+    """Create an RLinf task pool from verified Cartesian cases in the public catalog."""
+    root = args.robouniverse_data
+    catalog = root / "catalog.csv"
+    holdout = root / "splits" / "heldout500.csv"
+    with catalog.open(encoding="utf-8-sig", newline="") as file:
+        robots = {row["case"]: row["robot"] for row in csv.DictReader(file)}
+    with holdout.open(encoding="utf-8-sig", newline="") as file:
+        held_out = {row["case"] for row in csv.DictReader(file)}
+    rows = []
+    ids = set()
+    with args.robouniverse_cases.open(encoding="utf-8-sig", newline="") as file:
+        for row in csv.DictReader(file):
+            case = row["case"].strip()
+            seed = row["seed"].strip()
+            if case not in robots or not seed.isdecimal():
+                raise ValueError(
+                    f"Expected a published case and a nonnegative seed, got {case!r}/{seed!r}"
+                )
+            if args.split == "train" and case in held_out:
+                raise ValueError(
+                    f"RoboUniverse training pool includes held-out case {case!r}"
+                )
+            key = f"robouniverse-{case}-seed{int(seed)}"
+            if key in ids:
+                raise ValueError(f"Duplicate RoboUniverse task {key}")
+            ids.add(key)
+            task = {
+                "environment": "robouniverse",
+                "case": case,
+                "robot": robots[case],
+                "seed": int(seed),
+                "control_space": "cartesian",
+                "reuse_runtime": True,
+            }
+            rows.append(
+                {
+                    "query_id": key,
+                    "prompt": "Complete the case described by the RoboUniverse simulator.",
+                    "answer": json.dumps(task, sort_keys=True),
+                }
+            )
+    if not rows:
+        raise ValueError("Expected at least one verified RoboUniverse case")
+    manifest = {
+        "environment": "robouniverse",
+        "catalog_sha256": hashlib.sha256(catalog.read_bytes()).hexdigest(),
+        "heldout_sha256": hashlib.sha256(holdout.read_bytes()).hexdigest(),
+        "source_sha256": hashlib.sha256(
+            args.robouniverse_cases.read_bytes()
+        ).hexdigest(),
+    }
+    write_task_pool(args.output_dir, args.split, rows, manifest)
+
+
 def write_task_pool(
     output_dir: Path, split: str, rows: list[dict], manifest: dict
 ) -> None:
@@ -325,6 +381,14 @@ def main() -> None:
         help="Prepare ManiSkill tasks from the given JSON catalog",
     )
     mode.add_argument("--robolab-catalog", type=Path, help="RPent RoboLab task catalog")
+    mode.add_argument(
+        "--robouniverse-cases",
+        type=Path,
+        help="CSV with verified RoboUniverse case and seed columns",
+    )
+    parser.add_argument(
+        "--robouniverse-data", type=Path, help="Published RoboUniverse data root"
+    )
     parser.add_argument(
         "--seeds", default="all", help="Native seeds or ranges, e.g. 0-1"
     )
@@ -332,7 +396,11 @@ def main() -> None:
         "--split", choices=("train", "dev", "test", "eval"), default="train"
     )
     args = parser.parse_args()
-    if args.metaworld:
+    if args.robouniverse_cases is not None:
+        if args.robouniverse_data is None:
+            parser.error("--robouniverse-cases requires --robouniverse-data")
+        write_robouniverse_tasks(args)
+    elif args.metaworld:
         write_metaworld_tasks(args)
     elif args.robolab_catalog is not None:
         if args.seeds == "all":

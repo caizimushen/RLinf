@@ -70,6 +70,29 @@ python examples/agent/rpent/prepare_tasks.py \
 
 > **RoboDojo task JSONLs**: Ensure every RoboDojo manifest uses `seed ∈ {0, 1, 2}` (selects the `Eval_Layout/RoboDojo/arx_x5/<seed>/` directory) and `layout ∈ [0..19]` (selects `<task>_<layout>.json`). Swapping `seed` and `layout` causes immediate session-open failure.
 
+For RoboUniverse, prepare a CSV with `case,seed` columns from cases that
+open successfully in Cartesian mode. Generate a training pool with:
+
+```bash
+python examples/agent/rpent/prepare_tasks.py \
+  --robouniverse-data "${ROBOUNIVERSE_DATA_ROOT}" \
+  --robouniverse-cases verified_cases.csv \
+  --split train --output-dir "${RPENT_ROOT}/data/robouniverse"
+```
+
+The generator rejects cases from `splits/heldout500.csv` in the training pool.
+Configure the pool under `env.rpent.robouniverse` with its `endpoint`,
+`train_data_paths`, and batch quotas.
+Use the [RPent RoboUniverse setup](https://github.com/zhexuanxu/RPent/pull/10).
+A case needs a measured or pinned Cartesian calibration for training. The
+worker defaults to Cartesian control and same-case simulator reuse. Set
+`reuse_runtime=false` in a task manifest to cold-start each episode.
+
+The worker collects the native verifier's binary result when the planner ends
+or reaches a budget. It reports verifier transport failures as infrastructure
+errors. Set `confirm_finish=true` in a task to give the policy one final RGB
+overview and one correction for a reply without a tool call.
+
 ### 2. Start Simulator & SAM3 Services
 
 See `RPent/robots/rl/README.md` and `RPent/tools/rl/sim_services_5env_h100.example.yaml` (for 5-env 27B) or `RPent/tools/rl/sim_services.example.yaml` (for 8-GPU 4B):

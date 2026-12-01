@@ -23,6 +23,7 @@ skip when those are absent.
 """
 
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1124,3 +1125,208 @@ def test_agent_ppo_runner_skips_legacy_critic_convert_for_mbridge(
         assert converted[0][0] == "/hf/critic"
     else:
         assert converted == []
+
+
+@pytest.mark.parametrize("case", ["model_stops", "confirm_twice", "invalid_receipt"])
+def test_rpent_uses_explicit_verifier_for_training_reward(case):
+    pytest.importorskip("robots.rl.protocol.sim_client")
+    import httpx
+    from robots.rl.protocol.conversation import CompactionConfig
+
+    from rlinf.agents.rpent.agent_loop import RPentAgentLoopWorker, RPentEpisodeError
+    from rlinf.agents.rpent.simulators import episode_task, mixed_simulators
+
+    cfg = OmegaConf.create(
+        {
+            "runner": {"seq_length": 4096},
+            "algorithm": {"group_size": 2},
+            "data": {"rollout_batch_size": 2},
+            "agentloop": {"max_turns": 4, "merge_prefix_turns": False},
+            "tools": {"rpent": {}},
+            "env": {
+                "rpent": {
+                    "robouniverse": {
+                        "endpoint": "http://robouniverse.test",
+                        "train_data_paths": "ru.jsonl",
+                    },
+                    "libero": {
+                        "endpoint": "http://libero.test",
+                        "train_data_paths": "libero.jsonl",
+                    },
+                }
+            },
+        }
+    )
+    task = episode_task(
+        json.dumps(
+            {
+                "environment": "robouniverse",
+                "case": "fixture",
+                "seed": 0,
+                "confirm_finish": case == "confirm_twice",
+            }
+        )
+    )
+    names = ["execute_actions", "finish"]
+    events = []
+    verifier = {
+        "done": True,
+        "success": case != "invalid_receipt",
+        "truncated": False,
+        "text": json.dumps({"verdict": "success", "env_steps": 3}),
+    }
+
+    def reply(request):
+        assert request.url.host == "robouniverse.test"
+        body = json.loads(request.content)
+        if request.url.path.endswith("/open"):
+            events.append("open")
+            assert body["task"]["control_space"] == "cartesian"
+            assert body["task"]["reuse_runtime"] is True
+            return httpx.Response(
+                200,
+                json={
+                    "session_id": "test-session",
+                    "environment": "robouniverse",
+                    "system_prompt": "Operate the simulated robot.",
+                    "user_message": "Goal",
+                    "initial_observation": '{"position_unit":"cm"}',
+                    "finalize_on_exit": True,
+                    "done": False,
+                    "success": False,
+                    "truncated": False,
+                    "tools": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": name,
+                                "parameters": {"type": "object", "properties": {}},
+                            },
+                        }
+                        for name in names
+                    ],
+                },
+            )
+        if request.url.path.endswith("/close"):
+            events.append("close")
+            return httpx.Response(200, json={})
+        assert request.url.path.endswith("/execute")
+        if body.get("finalize"):
+            assert body == {"name": "finish", "arguments": {}, "finalize": True}
+            events.append("verify")
+            return httpx.Response(200, json=verifier)
+        assert body == {"name": "finish", "arguments": {}}
+        events.append("finish")
+        if events.count("finish") == 2:
+            return httpx.Response(200, json=verifier)
+        return httpx.Response(
+            200,
+            json={
+                "done": False,
+                "success": False,
+                "truncated": False,
+                "text": '{"status":"confirmation_required"}',
+            },
+        )
+
+    async def scenario():
+        worker = RPentAgentLoopWorker.__new__(RPentAgentLoopWorker)
+        worker.cfg = cfg
+        worker._simulators = mixed_simulators(cfg)
+        assert set(worker._simulators) == {"libero", "robouniverse"}
+        worker._episode_sem = None
+        worker._thinking_enabled = False
+        worker._compaction = CompactionConfig()
+        worker.agentic_tokenizer = SimpleNamespace(
+            tokenizer=SimpleNamespace(convert_tokens_to_ids=lambda _: 0)
+        )
+        steps = iter(["finish", None, "finish"] if case == "confirm_twice" else [None])
+
+        async def sample(*, turn_idx, conv, **kwargs):
+            name = next(steps)
+            if turn_idx == 2:
+                assert "available tools" in conv.wire_messages()[-1]["content"]
+            calls = []
+            message = {"role": "assistant", "content": None}
+            if name:
+                calls = [{"id": f"call_{turn_idx}_0", "name": name, "arguments": "{}"}]
+                message["tool_calls"] = [
+                    {
+                        "id": calls[0]["id"],
+                        "type": "function",
+                        "function": {"name": name, "arguments": "{}"},
+                    }
+                ]
+            return (
+                _single_turn_output(1, 1),
+                calls,
+                message,
+                ("tool_calls" if name else "stop"),
+                1,
+            )
+
+        worker._sample_turn = sample
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            worker._http = client
+            if case == "invalid_receipt":
+                with pytest.raises(RPentEpisodeError) as caught:
+                    await worker._run_episode(task)
+                assert caught.value.kind == "verify"
+                return
+            output = await worker._run_episode(task)
+        assert output.extra_fields["success"] is True
+        assert output.extra_fields["native_verdict"] == "success"
+        assert output.extra_fields["env_steps"] == 3
+        assert output.extra_fields["no_tool_corrections"] == int(
+            case == "confirm_twice"
+        )
+        assert output.extra_fields["planner_stop_reason"] == (
+            "model_finish" if case == "confirm_twice" else "planner_completed"
+        )
+        assert all(turn.reward_score == 1.0 for turn in output.single_turn_outputs)
+
+    asyncio.run(scenario())
+    expected_finish = ["finish", "finish"] if case == "confirm_twice" else []
+    assert events == ["open", *expected_finish, "verify", "close"]
+
+
+def test_rpent_robouniverse_training_pool_excludes_heldout_cases(tmp_path):
+    import runpy
+    from pathlib import Path
+
+    prepare = runpy.run_path(
+        str(
+            Path(__file__).resolve().parents[2]
+            / "examples/agent/rpent/prepare_tasks.py"
+        )
+    )
+    data = tmp_path / "public_data"
+    (data / "splits").mkdir(parents=True)
+    (data / "catalog.csv").write_text(
+        "case,robot\ntraining_case,franka\nbenchmark_case,agilex\n"
+    )
+    (data / "splits/heldout500.csv").write_text("case\nbenchmark_case\n")
+    cases = tmp_path / "verified.csv"
+    args = SimpleNamespace(
+        robouniverse_data=data,
+        robouniverse_cases=cases,
+        split="train",
+        output_dir=tmp_path / "pool",
+    )
+    cases.write_text("case,seed\nbenchmark_case,0\n")
+    with pytest.raises(ValueError, match="held-out case"):
+        prepare["write_robouniverse_tasks"](args)
+    assert not args.output_dir.exists()
+
+    cases.write_text("case,seed\ntraining_case,0\n")
+    prepare["write_robouniverse_tasks"](args)
+    output = json.loads((args.output_dir / "train.jsonl").read_text())
+    task = json.loads(output["answer"])
+    assert task == {
+        "environment": "robouniverse",
+        "case": "training_case",
+        "robot": "franka",
+        "seed": 0,
+        "control_space": "cartesian",
+        "reuse_runtime": True,
+    }

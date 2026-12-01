@@ -25,8 +25,22 @@ from omegaconf import DictConfig
 from torch.utils.data import ConcatDataset
 
 _SIMULATORS = frozenset(
-    {"libero", "robotwin", "robocasa", "robodojo", "metaworld", "robolab", "maniskill"}
+    {
+        "libero",
+        "robotwin",
+        "robocasa",
+        "robodojo",
+        "metaworld",
+        "robolab",
+        "maniskill",
+        "robouniverse",
+    }
 )
+
+
+_TASK_DEFAULTS = {
+    "robouniverse": {"control_space": "cartesian", "reuse_runtime": True},
+}
 
 
 @dataclass(frozen=True)
@@ -42,11 +56,12 @@ class SimulatorSpec:
 
 def episode_task(answer: str | list[str]) -> dict:
     """Decode the task manifest carried by one reasoning dataset row."""
-    if isinstance(answer, str):
-        return json.loads(answer)
-    if len(answer) != 1:
-        raise ValueError(f"Expected 1 task manifest in answer, got {len(answer)}")
-    return json.loads(answer[0])
+    if not isinstance(answer, str):
+        if len(answer) != 1:
+            raise ValueError(f"Expected 1 task manifest in answer, got {len(answer)}")
+        answer = answer[0]
+    task = json.loads(answer)
+    return {**_TASK_DEFAULTS.get(task.get("environment"), {}), **task}
 
 
 def mixed_simulators(cfg: DictConfig) -> dict[str, SimulatorSpec]:

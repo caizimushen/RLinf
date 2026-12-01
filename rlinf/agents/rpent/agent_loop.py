@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 import time
 from collections import Counter
@@ -52,7 +53,7 @@ from rlinf.workers.agent.agent_loop import (
 )
 
 _THINK_END = "</think>"
-_RETRY_KINDS = ("env_setup", "model_transport", "tool_transport")
+_RETRY_KINDS = ("env_setup", "model_transport", "tool_transport", "verify")
 _MIN_RETRIED_EPISODES = 3
 
 
@@ -135,6 +136,10 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
             "init_state_id",
             "terminal",
             "termination_reason",
+            "planner_stop_reason",
+            "native_verdict",
+            "env_steps",
+            "no_tool_corrections",
             "episode_id",
             "elapsed_s",
             "turns",
@@ -201,7 +206,7 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
         image_size = None if raw_image_size is None else int(raw_image_size)
         sim_client = SimPoolClient(client)
         try:
-            return await sim_client.open_session(
+            opened, images = await sim_client.open_session(
                 endpoint,
                 task,
                 cohort_id=getattr(self, "_generation_cohort_id", None),
@@ -220,6 +225,18 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
             )
         except SimPoolClientError as exc:
             raise RPentEpisodeError(str(exc), kind="env_setup") from exc
+
+        if task.get("control_space") == "cartesian":
+            try:
+                observation = json.loads(opened["initial_observation"])
+                if observation.get("position_unit") != "cm":
+                    raise ValueError(
+                        "A Cartesian task needs a calibrated centimetre control profile"
+                    )
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                await self._close_session(client, endpoint, opened["session_id"])
+                raise RPentEpisodeError(str(exc), kind="env_setup") from exc
+        return opened, images
 
     async def _close_session(
         self, client: httpx.AsyncClient, endpoint: str, session_id: str
@@ -447,6 +464,11 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
             done = bool(opened["done"])
             success = bool(opened["success"])
             truncated = bool(opened["truncated"])
+            finalize_on_exit = opened.get("finalize_on_exit") is True
+            confirm_finish = finalize_on_exit and task.get("confirm_finish") is True
+            no_tool_corrections = 0
+            native_verdict: str | None = None
+            native_steps: int | None = None
             if success:
                 reason = "success"
             elif truncated:
@@ -495,6 +517,16 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
                         reason = "response_truncated"
                         break
                     if not calls:
+                        if (
+                            confirm_finish
+                            and no_tool_corrections == 0
+                            and len(turns) < max_turns
+                        ):
+                            conv.append_retry_feedback(
+                                "Call one of the available tools for your next decision."
+                            )
+                            no_tool_corrections += 1
+                            continue
                         reason = "planner_completed"
                         break
 
@@ -531,6 +563,13 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
                     success = bool(executed["success"])
                     truncated = bool(executed["truncated"])
                     done = bool(executed["done"])
+                    if finalize_on_exit and done:
+                        reason = (
+                            "model_finish"
+                            if calls[0]["name"] == "finish"
+                            else "environment_step_limit"
+                        )
+                        break
                 else:
                     if not done and len(turns) >= max_turns:
                         reason = "request_limit"
@@ -540,6 +579,16 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
                         reason = "environment_step_limit"
                     elif done:
                         reason = "terminated"
+                if finalize_on_exit and turns:
+                    try:
+                        (
+                            native_verdict,
+                            native_steps,
+                            truncated,
+                        ) = await sim_client.finalize_episode(endpoint, sid)
+                    except SimPoolClientError as exc:
+                        raise RPentEpisodeError(str(exc), kind=exc.kind) from exc
+                    success = native_verdict == "success"
             finally:
                 try:
                     await asyncio.wait_for(
@@ -574,6 +623,10 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
                 "init_state_id": opened.get("init_state_id"),
                 "terminal": True,
                 "termination_reason": "success" if success else reason,
+                "planner_stop_reason": reason,
+                "native_verdict": native_verdict,
+                "env_steps": native_steps,
+                "no_tool_corrections": no_tool_corrections,
                 "episode_id": episode_id,
                 "elapsed_s": time.monotonic() - started,
                 "turns": len(turns),
@@ -598,7 +651,11 @@ class RPentAgentLoopWorker(MultiAgentLoopWorker):
                 )
                 if attempt == retries:
                     runner_cfg = self.cfg.get("runner", None)
-                    is_sync = True if runner_cfg is None else runner_cfg.get("synchronous", True)
+                    is_sync = (
+                        True
+                        if runner_cfg is None
+                        else runner_cfg.get("synchronous", True)
+                    )
                     if not is_sync:
                         self.log_warning(
                             f"Discarding async RPent group after {retries + 1} failed attempts "
