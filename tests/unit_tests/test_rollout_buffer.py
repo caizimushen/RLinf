@@ -1583,11 +1583,11 @@ class TestMultiTaskMinQuotaAndFCFS:
             max_buffered_groups=max_buffered_groups,
         )
         with open_dict(cfg):
-            cfg.rollout_buffer.min_groups_per_task = {e: min_per_env for e in envs}
+            cfg.rollout_buffer.min_groups_per_task = dict.fromkeys(envs, min_per_env)
             if max_inflight_per_env is not None:
-                cfg.rollout_buffer.max_inflight_per_task = {
-                    e: max_inflight_per_env for e in envs
-                }
+                cfg.rollout_buffer.max_inflight_per_task = dict.fromkeys(
+                    envs, max_inflight_per_env
+                )
         return cfg, envs
 
     def test_can_release_waits_for_every_env_floor_and_fills_fcfs(self):
@@ -1639,10 +1639,10 @@ class TestMultiTaskMinQuotaAndFCFS:
         assert sum(env_counts.values()) == 16
         assert env_counts == {
             "metaworld": 6,  # 2 floor + 4 earliest FCFS
-            "libero": 4,     # 2 floor + 2 next earliest FCFS
-            "robotwin": 2,   # 2 floor
-            "robodojo": 2,   # 2 floor
-            "robolab": 2,    # 2 floor
+            "libero": 4,  # 2 floor + 2 next earliest FCFS
+            "robotwin": 2,  # 2 floor
+            "robodojo": 2,  # 2 floor
+            "robolab": 2,  # 2 floor
         }
         metrics = buf.get_step_metrics()
         for e, expected in env_counts.items():

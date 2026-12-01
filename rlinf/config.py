@@ -2529,9 +2529,7 @@ def _validate_async_agent_cfg(
     label: str = "Async agent",
 ) -> None:
     """Validate collocated or disaggregated async agentic RL requirements."""
-    if not (
-        component_placement.is_disaggregated or component_placement.is_collocated
-    ):
+    if not (component_placement.is_disaggregated or component_placement.is_collocated):
         raise ValueError(
             f"{label} training requires collocated or disaggregated placement, found "
             f"{component_placement.placement_mode.name}."
@@ -2617,9 +2615,7 @@ def _validate_async_agent_cfg(
             cfg.rollout_buffer = {}
         if cfg.rollout_buffer.get("max_dropped_groups_per_step", None) is None:
             if rollout_batch_size is not None:
-                cfg.rollout_buffer.max_dropped_groups_per_step = (
-                    10 * rollout_batch_size
-                )
+                cfg.rollout_buffer.max_dropped_groups_per_step = 10 * rollout_batch_size
         if cfg.rollout_buffer.get("max_inflight_groups", None) is None:
             if rollout_batch_size is not None and max_running_requests is not None:
                 group_size = cfg.algorithm.group_size
@@ -2678,9 +2674,7 @@ def _validate_async_agent_cfg(
         )
     down_sampling_cfg = cfg.algorithm.get("down_sampling", None) or {}
     if down_sampling_cfg.get("do_down_sampling", False):
-        down_sampling_config = (
-            down_sampling_cfg.get("down_sampling_config", None) or {}
-        )
+        down_sampling_config = down_sampling_cfg.get("down_sampling_config", None) or {}
         if not down_sampling_config.get("reject_equal_reward", False):
             raise ValueError(
                 "Async runs support only reject_equal_reward under "
@@ -2752,7 +2746,9 @@ def validate_rpent_async_cfg(cfg: DictConfig) -> DictConfig:
         or OmegaConf.select(cfg, "tools.rpent", default=None)
     )
     if is_rpent:
-        loss_scales = list(OmegaConf.select(cfg, "algorithm.loss_scales", default=[]) or [])
+        loss_scales = list(
+            OmegaConf.select(cfg, "algorithm.loss_scales", default=[]) or []
+        )
         if "turn_level" in loss_scales and OmegaConf.select(
             cfg, "algorithm.use_valid_token_scale", default=False
         ):
@@ -2763,7 +2759,10 @@ def validate_rpent_async_cfg(cfg: DictConfig) -> DictConfig:
                 "loss_scales=['group_level', 'agent_level', 'turn_level'] with "
                 "use_valid_token_scale=False."
             )
-        if OmegaConf.select(cfg, "agentloop.max_scored_tokens", default=None) is not None:
+        if (
+            OmegaConf.select(cfg, "agentloop.max_scored_tokens", default=None)
+            is not None
+        ):
             raise ValueError(
                 "agentloop.max_scored_tokens has been removed; merge_prefix_turns "
                 "folds append-only turns up to runner.seq_length while "
@@ -2787,9 +2786,7 @@ def validate_rpent_async_cfg(cfg: DictConfig) -> DictConfig:
     if not cfg.runner.get("async_mode", False):
         return cfg
     if cfg.runner.get("synchronous", True):
-        raise ValueError(
-            "runner.async_mode=True requires runner.synchronous=False."
-        )
+        raise ValueError("runner.async_mode=True requires runner.synchronous=False.")
     reward_cfg = cfg.get("reward", None)
     if reward_cfg is not None and reward_cfg.get("reward_type", None) == "searchr1":
         return cfg

@@ -269,9 +269,7 @@ class AppendOnlyHistory:
                 list(self._rendered.image_spans) if self._rendered is not None else []
             )
             old_pixels = (
-                list(self._rendered.pixel_values)
-                if self._rendered is not None
-                else []
+                list(self._rendered.pixel_values) if self._rendered is not None else []
             )
             old_grids = (
                 list(self._rendered.image_grids) if self._rendered is not None else []
@@ -287,9 +285,9 @@ class AppendOnlyHistory:
             text = self.tokenizer.apply_chat_template(
                 delta_msgs, tools=tools, tokenize=False, add_generation_prompt=True
             )
-            raw_increment = self.tokenizer.tokenizer(
-                text, add_special_tokens=False
-            )["input_ids"]
+            raw_increment = self.tokenizer.tokenizer(text, add_special_tokens=False)[
+                "input_ids"
+            ]
             old_images, old_spans, old_pixels, old_grids, prefix_length = (
                 [],
                 [],

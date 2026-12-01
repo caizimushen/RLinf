@@ -440,9 +440,7 @@ class AgentLoopWorker(Worker):
             input_channel = self.generate_input_channel
             traj_key_var = getattr(self, "_traj_rollout_key", None)
             traj_key = traj_key_var.get() if traj_key_var is not None else None
-            request_key = (
-                traj_key if traj_key is not None else self.rollout_request_key
-            )
+            request_key = traj_key if traj_key is not None else self.rollout_request_key
         else:
             input_channel = self.solid_generate_input_channels[rollout_name]
             request_key = DEFAULT_KEY

@@ -719,7 +719,9 @@ class RPentAsyncGRPORunner(AsyncAgentRunner):
             # In async mode each simulator's sampling_groups reflects its own
             # max_inflight_per_task capacity (validated per-pool inside
             # validate_sim_pool_capacity).
-            sampling_groups = sum(spec.sampling_groups for spec in self.simulators.values())
+            sampling_groups = sum(
+                spec.sampling_groups for spec in self.simulators.values()
+            )
         else:
             sampling_groups = max_inflight
         validate_sim_pool_capacity(
@@ -745,9 +747,7 @@ class RPentAsyncGRPORunner(AsyncAgentRunner):
         loss = last_train.get(
             "actor/final_loss", last_train.get("actor/total_loss", float("nan"))
         )
-        stale_mean = rollout_metrics.get(
-            "rollout/data_staleness/mean", float("nan")
-        )
+        stale_mean = rollout_metrics.get("rollout/data_staleness/mean", float("nan"))
         stale_max = rollout_metrics.get("rollout/data_staleness/max", float("nan"))
         logger.info(
             "Async Step %d/%d | success_rate=%.2f%% | turns=%.1f | rows=%.1f | "

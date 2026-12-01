@@ -1507,7 +1507,9 @@ class DynamicMegatronBatchMixin:
         local_count = count + (1 if dp_rank < remainder else 0)
         results = None
         if channel.is_local or self.is_data_io_rank:
-            results = [self._receive_rollout_result(channel) for _ in range(local_count)]
+            results = [
+                self._receive_rollout_result(channel) for _ in range(local_count)
+            ]
             if not channel.is_local:
                 for result in results:
                     result.extra_fields_train["source_dp"] = [

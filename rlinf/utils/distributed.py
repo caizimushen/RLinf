@@ -102,7 +102,9 @@ def balance_rollout_groups(
             partitions[rank_idx].append(item_idx)
             loads[rank_idx] += all_costs[item_idx]
         for item_idx in order[world_size:]:
-            target = min(range(world_size), key=lambda r: (loads[r], len(partitions[r]), r))
+            target = min(
+                range(world_size), key=lambda r: (loads[r], len(partitions[r]), r)
+            )
             partitions[target].append(item_idx)
             loads[target] += all_costs[item_idx]
         partitions = [sorted(part) for part in partitions]

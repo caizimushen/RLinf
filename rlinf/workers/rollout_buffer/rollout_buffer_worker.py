@@ -122,7 +122,9 @@ class RolloutBuffer:
             self.min_groups_per_task = {str(k): int(v) for k, v in raw_min.items()}
         if raw_max_inf is not None:
             raw_max_inf = OmegaConf.to_container(raw_max_inf, resolve=True)
-            self.max_inflight_per_task = {str(k): int(v) for k, v in raw_max_inf.items()}
+            self.max_inflight_per_task = {
+                str(k): int(v) for k, v in raw_max_inf.items()
+            }
 
         rpent_envs = OmegaConf.select(cfg, "env.rpent", default=None)
         if rpent_envs:
@@ -140,7 +142,10 @@ class RolloutBuffer:
                 }
         elif self.min_groups_per_task or self.max_inflight_per_task:
             seen: list[str] = []
-            for k in (*self.min_groups_per_task.keys(), *self.max_inflight_per_task.keys()):
+            for k in (
+                *self.min_groups_per_task.keys(),
+                *self.max_inflight_per_task.keys(),
+            ):
                 if k not in seen:
                     seen.append(k)
             self.task_names_order = seen
@@ -239,7 +244,9 @@ class RolloutBuffer:
                     collate_fn=collate_fn,
                     sampler=sampler,
                 )
-                assert len(dl) >= 1, f"Train dataloader for task {task_name!r} is empty!"
+                assert len(dl) >= 1, (
+                    f"Train dataloader for task {task_name!r} is empty!"
+                )
                 self.task_dataloaders[task_name] = dl
             self.dataloader = None
             return
@@ -682,8 +689,8 @@ class RolloutBuffer:
             metrics[f"dropped_{reason}"] = count
         if self.task_names_order:
             for task_name in self.task_names_order:
-                metrics[f"batch_task_count/{task_name}"] = self._step_batch_task_counts.get(
-                    task_name, 0
+                metrics[f"batch_task_count/{task_name}"] = (
+                    self._step_batch_task_counts.get(task_name, 0)
                 )
                 metrics[f"size/{task_name}"] = self._task_buffered(task_name)
                 metrics[f"inflight/{task_name}"] = self._task_inflight(task_name)

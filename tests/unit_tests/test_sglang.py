@@ -505,7 +505,11 @@ def test_process_single_image_threadsafe_lru_eviction():
         Image.new("RGB", (64, 64), color).save(buf, format="PNG")
         return buf.getvalue()
 
-    img_a, img_b, img_c = png_bytes((10, 0, 0)), png_bytes((0, 20, 0)), png_bytes((0, 0, 30))
+    img_a, img_b, img_c = (
+        png_bytes((10, 0, 0)),
+        png_bytes((0, 20, 0)),
+        png_bytes((0, 0, 30)),
+    )
     ip = FakeImageProc()
     for cache_cls in (OrderedDict, dict):
         cache = cache_cls()
@@ -522,7 +526,9 @@ def test_process_single_image_threadsafe_lru_eviction():
         assert hashlib.sha256(img_c).hexdigest() in keys_hex
 
     # Multi-threaded stress test: 16 threads contending on eviction must never raise.
-    pool_imgs = [png_bytes((i * 11 % 255, i * 23 % 255, i * 37 % 255)) for i in range(24)]
+    pool_imgs = [
+        png_bytes((i * 11 % 255, i * 23 % 255, i * 37 % 255)) for i in range(24)
+    ]
     shared_cache: OrderedDict = OrderedDict()
 
     def _hammer(tid: int) -> None:
@@ -531,7 +537,11 @@ def test_process_single_image_threadsafe_lru_eviction():
             px, grid, ntok = process_single_image(
                 raw, ip, dtype=torch.bfloat16, cache=shared_cache, cache_max_items=8
             )
-            assert px.dtype == torch.bfloat16 and ntok == 1 and grid.tolist() == [[1, 2, 2]]
+            assert (
+                px.dtype == torch.bfloat16
+                and ntok == 1
+                and grid.tolist() == [[1, 2, 2]]
+            )
 
     with ThreadPoolExecutor(max_workers=16) as pool:
         for fut in [pool.submit(_hammer, tid) for tid in range(16)]:

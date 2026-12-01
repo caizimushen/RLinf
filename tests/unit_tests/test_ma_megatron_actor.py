@@ -3056,7 +3056,9 @@ def test_chunked_actor_forwards_multimodal_kwargs(monkeypatch):
     install_chunked_projection(model)
 
     actor = actor_mod.MAMegatronActor.__new__(actor_mod.MAMegatronActor)
-    actor.cfg = OmegaConf.create({"algorithm": {"sampling_params": {"temperature": 1.0}}})
+    actor.cfg = OmegaConf.create(
+        {"algorithm": {"sampling_params": {"temperature": 1.0}}}
+    )
     actor.lm_head_chunk_size = 2
     actor.calculate_entropy = False
     actor.return_loss = False

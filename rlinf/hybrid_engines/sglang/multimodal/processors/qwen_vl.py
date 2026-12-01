@@ -164,7 +164,9 @@ else:
                 self._aligned_item_lock = lock
                 self._aligned_item_cache: OrderedDict[bytes, object] = OrderedDict()
                 self._aligned_template_output = None
-                self._aligned_item_cache_max_items = _DEFAULT_ALIGNED_ITEM_CACHE_MAX_ITEMS
+                self._aligned_item_cache_max_items = (
+                    _DEFAULT_ALIGNED_ITEM_CACHE_MAX_ITEMS
+                )
             return (
                 lock,
                 self._aligned_item_cache,
@@ -309,9 +311,7 @@ else:
             if template is None:
                 assert miss_native is not None
                 template = _build_template_output(miss_native)
-            native = _replace_fields(
-                template, mm_items=[resolved[key] for key in keys]
-            )
+            native = _replace_fields(template, mm_items=[resolved[key] for key in keys])
             return self._place_images(input_text, validated, native)
 
         def _place_images(self, ids, spans, native):

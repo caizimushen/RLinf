@@ -71,9 +71,7 @@ def process_single_image(
     """Preprocess one raw Qwen-VL image into ``(pixel_values, image_grid_thw, num_tokens)``."""
     use_cache = cache is not None and cache_max_items > 0
     cache_key = (
-        (hashlib.sha256(image_bytes).hexdigest(), dtype)
-        if use_cache
-        else ("", None)
+        (hashlib.sha256(image_bytes).hexdigest(), dtype) if use_cache else ("", None)
     )
     if use_cache:
         with _IMAGE_CACHE_LOCK:

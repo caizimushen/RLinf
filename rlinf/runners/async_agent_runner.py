@@ -82,9 +82,9 @@ class AsyncAgentRunner(AgentRunner):
         session_servers: Optional[list["SessionServerWorker"]] = None,
         session_router: Optional["SGLangRouterWorker"] = None,
     ):
-        assert placement.is_disaggregated or getattr(placement, "is_collocated", False), (
-            "AsyncAgentRunner requires collocated or disaggregated placement."
-        )
+        assert placement.is_disaggregated or getattr(
+            placement, "is_collocated", False
+        ), "AsyncAgentRunner requires collocated or disaggregated placement."
         assert reward is None, (
             "AsyncAgentRunner: reward workers are invoked once per training "
             "step by the synchronous runner and are not supported here; "
