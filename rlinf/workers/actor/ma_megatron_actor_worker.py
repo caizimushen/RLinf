@@ -625,7 +625,12 @@ class MAMegatronActor(DynamicMegatronBatchMixin, MegatronActor):
         dp_rank = parallel_state.get_data_parallel_rank()
         step_seed = (
             int(self.cfg.actor.seed)
-            + int(version if version is not None else getattr(self, "_train_step_counter", 0)) * 1009
+            + int(
+                version
+                if version is not None
+                else getattr(self, "_train_step_counter", 0)
+            )
+            * 1009
             + dp_rank
         )
         self._train_step_counter = getattr(self, "_train_step_counter", 0) + 1

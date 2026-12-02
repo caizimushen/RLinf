@@ -111,7 +111,9 @@ def test_n_minibatches_2_unit_loss_equals_1_and_group_shuffle_preserves_zero_sum
             "loss_scales": [torch.ones_like(t) for t in rows_adv[sl]],
             "response_mask": [t.clone() for t in rows_mask[sl]],
             "idx_to_traj": list(idx_to_traj[sl]),
-            "extra:idx_to_sub_traj": torch.tensor(idx_to_sub_traj[sl], dtype=torch.long),
+            "extra:idx_to_sub_traj": torch.tensor(
+                idx_to_sub_traj[sl], dtype=torch.long
+            ),
         }
         ctx = {
             "folding_scale": [],
@@ -124,7 +126,9 @@ def test_n_minibatches_2_unit_loss_equals_1_and_group_shuffle_preserves_zero_sum
         # Megatron averages token-mean loss across rows in the minibatch (dividing by num_seq)
         mb_mean = sum(
             float((a * s).mean().item())
-            for a, s in zip(mb_batch["advantages"], mb_batch["loss_scales"], strict=True)
+            for a, s in zip(
+                mb_batch["advantages"], mb_batch["loss_scales"], strict=True
+            )
         ) / len(mb_batch["advantages"])
         total_unit_loss += mb_mean
     assert total_unit_loss == pytest.approx(1.0, abs=1e-6)
@@ -334,13 +338,17 @@ def test_rollout_buffer_strict_rpent_quota_key_validation():
             },
         }
     )
-    ds = ConcatDataset([_TaskDataset("libero", ["t1"]), _TaskDataset("robolab", ["t2"])])
+    ds = ConcatDataset(
+        [_TaskDataset("libero", ["t1"]), _TaskDataset("robolab", ["t2"])]
+    )
     with pytest.raises(ValueError, match="must match env.rpent"):
         RolloutBuffer(bad_cfg, ds)
 
 
 def test_hierarchical_difficulty_sampler_toggle_and_checkpoint_roundtrip():
-    ds = _TaskDataset("env", ["frontier_t", "mastered_t", "cold_zero_t"], n_per_subtask=4)
+    ds = _TaskDataset(
+        "env", ["frontier_t", "mastered_t", "cold_zero_t"], n_per_subtask=4
+    )
     cfg = DifficultySamplerConfig(
         enabled=True,
         ema_alpha=0.8,
@@ -468,9 +476,7 @@ def test_three_stage_88gpu_configs_validate_end_to_end(
     expected_sampler: bool,
     expected_mw_cap: int,
 ):
-    cfg_dir = str(
-        Path(__file__).resolve().parents[2] / "examples/agent/rpent/config"
-    )
+    cfg_dir = str(Path(__file__).resolve().parents[2] / "examples/agent/rpent/config")
     with initialize_config_dir(config_dir=cfg_dir, version_base="1.1"):
         cfg = compose(config_name=config_name)
 
@@ -484,7 +490,9 @@ def test_three_stage_88gpu_configs_validate_end_to_end(
     assert int(cfg.algorithm.n_minibatches) == 2
 
     # RolloutBuffer initializes cleanly with strict env.rpent quota validation
-    datasets = [_TaskDataset(name, [f"{name}_t0"], n_per_subtask=16) for name in expected_envs]
+    datasets = [
+        _TaskDataset(name, [f"{name}_t0"], n_per_subtask=16) for name in expected_envs
+    ]
     buf = RolloutBuffer(cfg, ConcatDataset(datasets))
     assert buf.task_names_order == expected_envs
     task, reason = buf.select_next_task()
@@ -494,6 +502,7 @@ def test_three_stage_88gpu_configs_validate_end_to_end(
 def test_actor_use_group_split_consensus_across_dp_ranks():
     """Verify DP consensus guard exists so uneven group counts cannot deadlock NCCL."""
     import inspect
+
     from rlinf.workers.actor.ma_megatron_actor_worker import MAMegatronActor
 
     src = inspect.getsource(MAMegatronActor.run_training)

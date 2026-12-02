@@ -74,7 +74,10 @@ def _extract_subtask_name(row: Any, fallback_idx: int) -> str:
                 if isinstance(parsed, dict):
                     if parsed.get("task_name"):
                         return str(parsed["task_name"])
-                    if parsed.get("suite") is not None and parsed.get("task") is not None:
+                    if (
+                        parsed.get("suite") is not None
+                        and parsed.get("task") is not None
+                    ):
                         return f"{parsed['suite']}:t{parsed['task']}"
             except Exception:
                 pass
@@ -104,7 +107,9 @@ class HierarchicalDifficultySampler:
         self._rng = random.Random(int(seed))
         self.num_samples = len(sub_dataset)
         if self.num_samples <= 0:
-            raise ValueError("HierarchicalDifficultySampler requires a nonempty dataset")
+            raise ValueError(
+                "HierarchicalDifficultySampler requires a nonempty dataset"
+            )
 
         # Map dataset index -> subtask bucket and subtask -> list of dataset indices.
         self._idx_to_subtask: list[str] = []
@@ -192,7 +197,9 @@ class HierarchicalDifficultySampler:
         if subtask not in self._task_ema:
             self._task_ema[subtask] = mean_r
         else:
-            self._task_ema[subtask] = (1.0 - alpha) * self._task_ema[subtask] + alpha * mean_r
+            self._task_ema[subtask] = (1.0 - alpha) * self._task_ema[
+                subtask
+            ] + alpha * mean_r
         self._task_visits[subtask] = self._task_visits.get(subtask, 0) + 1
         if all_equal and mean_r <= 0.0:
             self._task_zero_streak[subtask] = self._task_zero_streak.get(subtask, 0) + 1
@@ -221,7 +228,9 @@ class HierarchicalDifficultySampler:
             1
             for st in self._subtasks
             if st in self._task_ema
-            and self.config.frontier_low <= self._task_ema[st] <= self.config.frontier_high
+            and self.config.frontier_low
+            <= self._task_ema[st]
+            <= self.config.frontier_high
         )
         return {
             "cooling_samples": float(cooling),
@@ -243,7 +252,9 @@ class HierarchicalDifficultySampler:
     def load_state_dict(self, state: dict[str, Any]) -> None:
         if "rng_state" in state:
             self._rng.setstate(state["rng_state"])
-        self._task_ema = {str(k): float(v) for k, v in state.get("task_ema", {}).items()}
+        self._task_ema = {
+            str(k): float(v) for k, v in state.get("task_ema", {}).items()
+        }
         self._task_visits = {
             str(k): int(v) for k, v in state.get("task_visits", {}).items()
         }
